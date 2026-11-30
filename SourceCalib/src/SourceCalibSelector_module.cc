@@ -48,7 +48,7 @@ namespace mu2e {
            fhicl::Atom<std::string>                            processorStrategy  { Name("processorStrategy"),  Comment("Digi reco processor name") };
            fhicl::Atom<double>                                 maxChi2Cut         { Name("maxChi2Cut"),         Comment("Max chi2/ndf of the waveform fit") };
            fhicl::Atom<double>                                 ratioCut           { Name("ratioCut"),           Comment("Min E_crystal/(E_crystal + E_surrounding crystals) in the time group") };
-           fhicl::Atom<double>                                 timeCut            { Name("timeCut"),            Comment("Time-group window (ns), measured from the group's first digi") };
+           fhicl::Atom<double>                                 timeCut            { Name("timeCut"),            Comment("Time-group window (ns), measured from the group's first fitted peak") };
            fhicl::Atom<int>                                    diagLevel          { Name("diagLevel"),          Comment("Diagnosis level"), 0 };
         };
 
@@ -146,14 +146,14 @@ namespace mu2e {
               double chi2 = waveformProcessor_->chi2();
               int    ndf  = waveformProcessor_->ndf();
               if (chi2/float(ndf) > maxChi2Cut_) continue;
-              hits.push_back(DigiHit{t0, caloDigi.SiPMID()/2, caloDigi.SiPMID(),
+              hits.push_back(DigiHit{waveformProcessor_->time(i), caloDigi.SiPMID()/2, caloDigi.SiPMID(),
                                      waveformProcessor_->amplitude(i), waveformProcessor_->amplitudeErr(i),
                                      waveformProcessor_->time(i), waveformProcessor_->timeErr(i),
                                      chi2, ndf, waveformProcessor_->isPileUp(i), idx});
           }
       }
 
-      // 2. time groups: sort by digi t0, start a new group when a hit is more than timeCut_ after the group's first hit
+      // 2. time groups: sort by fitted peak time, start a new group when a peak is more than timeCut_ after the group's first peak
       std::sort(hits.begin(), hits.end(), [](const DigiHit& a, const DigiHit& b){ return a.time < b.time; });
 
       std::vector<std::vector<DigiHit>> groups;

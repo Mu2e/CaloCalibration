@@ -3,7 +3,8 @@
 // selected crystal per time group (one CaloHit):
 //   crystals_ADC/cry_i         crystal energy = average over its SiPMs that have a peak (ADC)
 //   sipm_ADC/sipm_i            summed amplitude of that SiPM's peaks (ADC)
-//   crystals_edep_truth/cry_i  energyDepG4 of every CaloShowerSim in that crystal in the event
+//   crystals_edep_truth/cry_i  energyDepG4 of every CaloShowerSim in that crystal in the event, filled once
+//                              per event for each crystal selected at least once (not matched in time)
 #include "art/Framework/Core/EDAnalyzer.h"
 #include "art/Framework/Principal/Event.h"
 #include "art_root_io/TFileService.h"
@@ -17,6 +18,7 @@
 #include "TH1F.h"
 #include <iostream>
 #include <map>
+#include <set>
 #include <string>
 
 constexpr int ncrystals = 1348;
@@ -66,24 +68,28 @@ namespace mu2e {
       const auto& caloHits = *event.getValidHandle(caloHitsToken_);
       const auto& caloSims = *event.getValidHandle(caloShowerSimToken_);
 
+      std::set<int> selectedCrystals;                              // crystals selected at least once in this event
       for (unsigned int h = 0; h < caloHits.size(); ++h)
       {
           const auto& hit = caloHits[h];
           int id       = hit.crystalID();
           int id_sipm1 = id*2;
           int id_sipm2 = id*2+1;
+          selectedCrystals.insert(id);
 
           std::map<int, double> total_energy_in_sipm;             // summed amplitude per SiPM
           for (const auto& recoDigi : hit.recoCaloDigis()) total_energy_in_sipm[recoDigi->SiPMID()] += recoDigi->energyDep();
 
-          std::cout << event.event() << " " << h << " " << id << " " << id_sipm1 << " " << id_sipm2 << "\n";
+          if (diagLevel_ > 0) std::cout << event.event() << " " << h << " " << id << " " << id_sipm1 << " " << id_sipm2 << "\n";
           list_of_crys_hists[id]->Fill(hit.energyDep());
           if(total_energy_in_sipm[id_sipm1]!=0) list_of_sipm_hists[id_sipm1]->Fill(total_energy_in_sipm[id_sipm1]);
           if(total_energy_in_sipm[id_sipm2]!=0) list_of_sipm_hists[id_sipm2]->Fill(total_energy_in_sipm[id_sipm2]);
-          for (const auto& caloSim : caloSims)
-          {
-              if (caloSim.crystalID() == id) list_of_crys_hists_truth[id]->Fill(caloSim.energyDepG4());
-          }
+      }
+
+      // truth: each CaloShowerSim of a selected crystal once, even if the crystal passed in several time groups
+      for (const auto& caloSim : caloSims)
+      {
+          if (selectedCrystals.count(caloSim.crystalID())) list_of_crys_hists_truth[caloSim.crystalID()]->Fill(caloSim.energyDepG4());
       }
       if (diagLevel_ > 0) std::cout<<"[SourceCalibDigiAna::analyze] end"<<std::endl;
   }
